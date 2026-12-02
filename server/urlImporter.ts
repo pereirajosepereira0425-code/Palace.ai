@@ -523,6 +523,10 @@ function extractSpicyChatMeters(bot: any): string | null {
   const candidate =
     bot.meter_pack ||
     bot.meterPack ||
+    (bot.rulebook?.rulebook && Array.isArray(bot.rulebook.rulebook.meters)
+      ? { rulebook: bot.rulebook.rulebook, initial_state: bot.rulebook.initial_state }
+      : null) ||
+    (bot.rulebook && Array.isArray(bot.rulebook.meters) ? bot.rulebook : null) ||
     (Array.isArray(bot.meters) ? { title: bot.meter_pack_title || 'Story Meters', meters: bot.meters } : bot.meters) ||
     bot.trackers ||
     bot.status_bars ||
@@ -575,6 +579,7 @@ export function buildSpicyChatResultFromJson(
   const rawRulebookEntries =
     bot.rulebook?.entries ||
     bot.rulebook?.rules ||
+    bot.rulebook?.rulebook?.entries ||
     (Array.isArray(bot.lorebooks) ? bot.lorebooks : []);
   if (Array.isArray(rawRulebookEntries)) {
     for (const item of rawRulebookEntries) {
@@ -593,8 +598,21 @@ export function buildSpicyChatResultFromJson(
   }
 
   const charName = String(bot.name || 'SpicyChat Character').trim();
-  const tagline = String(bot.title || bot.tagline || '').trim() || `Imported from SpicyChat.ai`;
-  const greeting = String(bot.greeting || bot.first_mes || '').trim();
+  const tagline = String(bot.title || bot.tagline || '').trim();
+  const greeting = String(
+    bot.greeting ||
+      bot.first_mes ||
+      (Array.isArray(bot.greetings) ? bot.greetings[0]?.text || bot.greetings[0] : '') ||
+      ''
+  ).trim();
+  const alternateGreetings: string[] = Array.isArray(bot.alternate_greetings) && bot.alternate_greetings.length > 0
+    ? bot.alternate_greetings.map((g: any) => String(g || '').trim()).filter(Boolean)
+    : Array.isArray(bot.greetings) && bot.greetings.length > 1
+    ? bot.greetings
+        .slice(1)
+        .map((g: any) => (typeof g === 'string' ? g.trim() : String(g?.text || '').trim()))
+        .filter((g: string) => Boolean(g) && g !== greeting)
+    : [];
   const scenario = String(bot.scenario || '').trim();
   const exampleDialogues = String(bot.dialogue || bot.example_dialogs || bot.mes_example || '').trim();
   const hiddenDefinition = bot.definition_visible === false && !personaText && !scenario;
@@ -611,10 +629,11 @@ export function buildSpicyChatResultFromJson(
       name: charName,
       tagline,
       avatar: fullAvatar,
-      description: personaText || tagline,
+      // Keep description strictly from actual character persona/bio, never duplicating tagline
+      description: personaText,
       personality: extractedPersonality,
       greeting,
-      alternateGreetings: Array.isArray(bot.alternate_greetings) ? bot.alternate_greetings : [],
+      alternateGreetings,
       systemPrompt: systemParts.join('\n\n'),
       creatorNotes: `Imported from https://spicychat.ai/chatbot/${charId}`,
       scenario,
@@ -628,7 +647,9 @@ export function buildSpicyChatResultFromJson(
     },
     source: 'spicychat',
     warning: hiddenDefinition
-      ? `Imported public profile & greeting for "${charName}", but the creator set SpicyChat's Persona definition to private.`
+      ? serializedMeters
+        ? `Imported public profile, greeting & Story Meters for "${charName}", but the creator set SpicyChat's Persona definition to private (Description left blank instead of copying Tagline).`
+        : `Imported public profile & greeting for "${charName}", but the creator set SpicyChat's Persona definition to private.`
       : undefined,
   };
 }
@@ -643,7 +664,11 @@ export function parseSpicyChatMarkdownFallback(md: string, charId: string): UrlI
     .replace(/\s*[-|]\s*SpicyChat.*$/i, '')
     .trim();
 
-  if (!resolvedName || /just a moment|access denied|attention required/i.test(resolvedName)) {
+  if (
+    !resolvedName ||
+    /just a moment|access denied|attention required|page not found|^404\b/i.test(resolvedName) ||
+    /##\s*404\b|this page is gone|does not exist or never existed/i.test(body)
+  ) {
     return null;
   }
 

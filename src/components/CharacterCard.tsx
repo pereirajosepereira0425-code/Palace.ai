@@ -204,9 +204,15 @@ const CharacterCardInner: React.FC<CharacterCardProps> = ({
           </p>
 
           {/* Tagline */}
-          <p className="text-xs text-zinc-300 line-clamp-2 leading-relaxed mb-3">
-            {character.tagline}
-          </p>
+          {character.tagline ? (
+            <p className="text-xs text-zinc-300 line-clamp-2 leading-relaxed mb-3">
+              {character.tagline}
+            </p>
+          ) : (
+            <p className="text-xs text-zinc-500 italic line-clamp-2 leading-relaxed mb-3">
+              Tap to chat or inspect card
+            </p>
+          )}
         </div>
 
         {/* Tag pills & Action buttons */}

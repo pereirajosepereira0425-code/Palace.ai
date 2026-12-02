@@ -446,8 +446,11 @@ export const CharacterDetailView: React.FC<CharacterDetailViewProps> = ({
   const slug = character.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'character';
 
   const renderedDescriptionHtml = useMemo(
-    () => renderWikiMarkup(character.description || character.tagline, character.name),
-    [character.description, character.tagline, character.name]
+    () =>
+      character.description?.trim()
+        ? renderWikiMarkup(character.description, character.name)
+        : '',
+    [character.description, character.name]
   );
 
   const avgRating = useMemo(() => {
@@ -952,7 +955,9 @@ export const CharacterDetailView: React.FC<CharacterDetailViewProps> = ({
                       </span>
                     </div>
                   </div>
-                  <p className="text-sm text-purple-100/90 leading-relaxed">{character.tagline}</p>
+                  {character.tagline && (
+                    <p className="text-sm text-purple-100/90 leading-relaxed">{character.tagline}</p>
+                  )}
 
                   {character.creatorNotes && (
                     <div className="rounded-2xl border border-purple-500/25 bg-black/35 px-4 py-2.5 text-xs text-zinc-300">
@@ -1010,15 +1015,21 @@ export const CharacterDetailView: React.FC<CharacterDetailViewProps> = ({
                 {/* TAB 1: Description & Definition */}
                 {activeTab === 'overview' && (
                   <div className="space-y-6">
-                    {/* Rendered Description / Wiki Bio (dangerouslySetInnerHTML!) */}
+                    {/* Rendered Description / Wiki Bio */}
                     <div>
                       <h3 className="text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">
                         Character Overview &amp; Lore
                       </h3>
-                      <div
-                        className="wiki-rendered-content rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-4 sm:p-5 text-sm leading-relaxed text-zinc-200 overflow-x-auto"
-                        dangerouslySetInnerHTML={{ __html: renderedDescriptionHtml }}
-                      />
+                      {renderedDescriptionHtml ? (
+                        <div
+                          className="wiki-rendered-content rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-4 sm:p-5 text-sm leading-relaxed text-zinc-200 overflow-x-auto"
+                          dangerouslySetInnerHTML={{ __html: renderedDescriptionHtml }}
+                        />
+                      ) : (
+                        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-4 sm:p-5 text-xs italic text-zinc-500">
+                          No description provided.
+                        </div>
+                      )}
                     </div>
 
                     {/* Personality & Scenario Grid */}
@@ -1600,9 +1611,11 @@ export const CharacterDetailView: React.FC<CharacterDetailViewProps> = ({
                   </span>
                 </div>
 
-                <p className="text-sm text-zinc-200 leading-relaxed max-w-2xl">
-                  {character.tagline}
-                </p>
+                {character.tagline && (
+                  <p className="text-sm text-zinc-200 leading-relaxed max-w-2xl">
+                    {character.tagline}
+                  </p>
+                )}
 
                 {/* Tags & Identity Pills */}
                 <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5">
@@ -1736,10 +1749,14 @@ export const CharacterDetailView: React.FC<CharacterDetailViewProps> = ({
                 <h2 className="text-sm font-black uppercase tracking-wider text-pink-400">
                   Character Bio &amp; Description
                 </h2>
-                <div
-                  className="wiki-rendered-content text-sm text-zinc-200 leading-relaxed overflow-x-auto"
-                  dangerouslySetInnerHTML={{ __html: renderedDescriptionHtml }}
-                />
+                {renderedDescriptionHtml ? (
+                  <div
+                    className="wiki-rendered-content text-sm text-zinc-200 leading-relaxed overflow-x-auto"
+                    dangerouslySetInnerHTML={{ __html: renderedDescriptionHtml }}
+                  />
+                ) : (
+                  <p className="text-xs italic text-zinc-500">No description provided.</p>
+                )}
 
                 {character.creatorNotes && (
                   <div className="rounded-2xl border border-pink-500/30 bg-pink-950/20 p-4 text-xs text-pink-100">

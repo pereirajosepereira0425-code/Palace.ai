@@ -57,12 +57,50 @@ export function guessMeterIcon(name: string): string {
   if (/wet|moisture|sweat|tears/.test(lower)) return '💧';
   if (/mouth|lip|voice|kiss/.test(lower)) return '👄';
   if (/breast|chest|nipple|skin|body/.test(lower)) return '✨';
+  if (/penis|cock|dick|position/.test(lower)) return '🗺️';
   if (/hp|health|vitality|life|blood/.test(lower)) return '❤️';
   if (/mana|magic|mp|aura|spirit/.test(lower)) return '🔮';
   if (/gold|coin|money|credits|wealth/.test(lower)) return '🪙';
   if (/clue|intel|secret|lore/.test(lower)) return '🔍';
   if (/mood|emotion|temper/.test(lower)) return '🎭';
   return '📊';
+}
+
+const SPICYCHAT_ICON_MAP: Record<string, string> = {
+  flame: '🔥',
+  fire: '🔥',
+  star: '✨',
+  sparkles: '✨',
+  shield: '🛡️',
+  heart: '💚',
+  map: '🗺️',
+  bolt: '⚡',
+  zap: '⚡',
+  alert: '💥',
+  warning: '⚠️',
+  droplet: '💧',
+  water: '💧',
+  eye: '👁️',
+  lock: '🔒',
+  crown: '👑',
+  brain: '🧠',
+  sword: '⚔️',
+  skull: '💀',
+  moon: '🌙',
+  sun: '☀️',
+  smile: '😊',
+};
+
+export function mapMeterIcon(rawIcon: string | undefined, name: string): string {
+  const trimmed = (rawIcon || '').trim();
+  if (!trimmed) return guessMeterIcon(name);
+  const slug = trimmed.toLowerCase();
+  if (SPICYCHAT_ICON_MAP[slug]) return SPICYCHAT_ICON_MAP[slug];
+  // If rawIcon is a plain ASCII slug (like "gauge"), map via name rather than showing raw slug text
+  if (/^[a-z0-9_-]+$/i.test(trimmed)) {
+    return guessMeterIcon(name);
+  }
+  return trimmed;
 }
 
 export const METER_PRESET_TEMPLATES: MeterPresetTemplate[] = [
@@ -130,7 +168,11 @@ export const METER_PRESET_TEMPLATES: MeterPresetTemplate[] = [
   },
 ];
 
-function normalizeRawMeterItem(raw: any, idx: number): MeterItem | null {
+function normalizeRawMeterItem(
+  raw: any,
+  idx: number,
+  initialEntry?: { value?: unknown; selected?: unknown } | null
+): MeterItem | null {
   if (!raw) return null;
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
@@ -156,39 +198,73 @@ function normalizeRawMeterItem(raw: any, idx: number): MeterItem | null {
   const maxCandidate = Number(raw.max ?? raw.maxValue ?? raw.max_value);
   const max = Number.isFinite(maxCandidate) && maxCandidate > min ? maxCandidate : 100;
 
-  const rawValue = raw.value ?? raw.initialValue ?? raw.initial_value ?? raw.default ?? raw.current;
+  const rawValue =
+    initialEntry?.value ??
+    raw.value ??
+    raw.initialValue ??
+    raw.initial_value ??
+    raw.default ??
+    raw.current;
   const numericVal = Number.isFinite(Number(rawValue)) ? Number(rawValue) : Math.round((min + max) / 2);
 
   const rawType = String(raw.kind || raw.type || raw.meter_type || '').toLowerCase();
-  const hasStateText = typeof raw.stateText === 'string' || typeof raw.state === 'string' || typeof raw.status === 'string';
+  const hasStateText =
+    typeof initialEntry?.selected === 'string' ||
+    typeof raw.stateText === 'string' ||
+    typeof raw.state === 'string' ||
+    typeof raw.status === 'string';
   const kind: MeterKind =
-    rawType === 'state' || rawType === 'text' || rawType === 'status' || rawType === 'counter' || (!Number.isFinite(Number(rawValue)) && hasStateText)
+    rawType === 'state' ||
+    rawType === 'text' ||
+    rawType === 'status' ||
+    rawType === 'counter' ||
+    rawType === 'number' ||
+    rawType === 'select' ||
+    String(raw.display || '').toLowerCase() === 'number' ||
+    (!Number.isFinite(Number(rawValue)) && hasStateText)
       ? 'state'
       : 'bar';
 
-  const clampedVal = Math.max(min, Math.min(max, numericVal));
+  const clampedVal =
+    rawType === 'number' || rawType === 'counter'
+      ? Math.max(0, Math.round(Number.isFinite(Number(rawValue)) ? Number(rawValue) : 0))
+      : Math.max(min, Math.min(max, numericVal));
   const stateText =
     kind === 'state'
-      ? String(raw.stateText ?? raw.state ?? raw.status ?? (rawValue !== undefined ? rawValue : 'Neutral')).trim() || 'Neutral'
+      ? String(
+          initialEntry?.selected ??
+            raw.stateText ??
+            raw.state ??
+            raw.status ??
+            (rawValue !== undefined ? rawValue : rawType === 'number' ? '0' : 'Neutral')
+        ).trim() || (rawType === 'number' ? '0' : 'Neutral')
       : undefined;
+
+  let descriptionText = String(raw.description || raw.prompt || raw.instructions || '').trim();
+  if (!descriptionText && raw.tells_users && typeof raw.tells_users === 'object') {
+    const raises = Array.isArray(raw.tells_users.raises) ? raw.tells_users.raises.filter(Boolean).slice(0, 2) : [];
+    const lowers = Array.isArray(raw.tells_users.lowers) ? raw.tells_users.lowers.filter(Boolean).slice(0, 2) : [];
+    const parts: string[] = [];
+    if (raises.length > 0) parts.push(`Raises: ${raises.join('; ')}`);
+    if (lowers.length > 0) parts.push(`Lowers: ${lowers.join('; ')}`);
+    descriptionText = parts.join(' | ');
+  }
 
   return {
     id: String(raw.id || slugifyId(name, idx)),
     name: name.slice(0, 48),
-    icon: String(raw.icon || raw.emoji || '').trim() || guessMeterIcon(name),
+    icon: mapMeterIcon(String(raw.icon || raw.emoji || '').trim(), name),
     kind,
     value: clampedVal,
     min,
     max,
     ...(stateText !== undefined ? { stateText } : {}),
-    ...(raw.description || raw.prompt || raw.instructions
-      ? { description: String(raw.description || raw.prompt || raw.instructions).trim().slice(0, 260) }
-      : {}),
+    ...(descriptionText ? { description: descriptionText.slice(0, 260) } : {}),
   };
 }
 
 /**
- * Normalizes stored JSON string, raw object, array, or SpicyChat meter payloads into MeterPackConfig.
+ * Normalizes stored JSON string, raw object, array, or SpicyChat meter/rulebook payloads into MeterPackConfig.
  * Returns null if no meters are configured.
  */
 export function parseMeterPack(raw: unknown): MeterPackConfig | null {
@@ -222,12 +298,23 @@ export function parseMeterPack(raw: unknown): MeterPackConfig | null {
     };
   }
 
-  // Handle nested wrapper (e.g. SpicyChat meter_pack / meterPack)
+  // Handle nested wrapper (e.g. SpicyChat meter_pack / meterPack / rulebook.rulebook)
+  const initialStateMeters: Record<string, any> =
+    (parsed.initial_state?.meters && typeof parsed.initial_state.meters === 'object'
+      ? parsed.initial_state.meters
+      : parsed.rulebook?.initial_state?.meters && typeof parsed.rulebook.initial_state.meters === 'object'
+      ? parsed.rulebook.initial_state.meters
+      : {}) || {};
+
   const container =
     parsed.meter_pack && typeof parsed.meter_pack === 'object'
       ? parsed.meter_pack
       : parsed.meterPack && typeof parsed.meterPack === 'object'
       ? parsed.meterPack
+      : parsed.rulebook?.rulebook && typeof parsed.rulebook.rulebook === 'object'
+      ? parsed.rulebook.rulebook
+      : parsed.rulebook && typeof parsed.rulebook === 'object' && Array.isArray(parsed.rulebook.meters)
+      ? parsed.rulebook
       : parsed;
 
   const rawList = Array.isArray(container.meters)
@@ -243,7 +330,11 @@ export function parseMeterPack(raw: unknown): MeterPackConfig | null {
     : [];
 
   const meters = rawList
-    .map((item: any, idx: number) => normalizeRawMeterItem(item, idx))
+    .map((item: any, idx: number) => {
+      const itemId = item && typeof item === 'object' ? String(item.id || '') : '';
+      const initEntry = itemId && initialStateMeters[itemId] ? initialStateMeters[itemId] : null;
+      return normalizeRawMeterItem(item, idx, initEntry);
+    })
     .filter((m: MeterItem | null): m is MeterItem => Boolean(m));
 
   if (meters.length === 0 && !container.title) return null;

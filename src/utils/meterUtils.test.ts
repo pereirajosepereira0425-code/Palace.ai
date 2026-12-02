@@ -209,3 +209,89 @@ SHOW LESS`;
   assert.equal(meters.creator, 'sillybeans99896');
   assert.equal(meters.meters.length, 5);
 });
+
+test('buildSpicyChatResultFromJson never copies tagline into description when persona is private, and extracts rulebook.rulebook meters', () => {
+  const imported = buildSpicyChatResultFromJson(
+    {
+      id: '0d2515a0-edd4-49a3-98b3-e3fa64a84e2f',
+      name: 'Martial Artist',
+      title: 'Martial arts grandmaster~',
+      avatar_url: 'avatars/60feb2f4-0093-43a0-abf1-be4ffd13fcd2.png',
+      creator_username: 'berekgeters',
+      definition_visible: false,
+      greeting: 'Hey. You. Got any soda? Could really use some energy here.',
+      greetings: [
+        { text: 'Hey. You. Got any soda? Could really use some energy here.' },
+        { text: '*She stretches beside the campfire.* Care to spar?' },
+      ],
+      tags: ['Female', 'Gentle Dom'],
+      is_nsfw: true,
+      rulebook: {
+        rulebook: {
+          id: 'c20bbb57-b1f6-4b2e-be3c-865c24f82aa8',
+          name: 'Copy of Anatomy of Desire: Female Body (18+)',
+          creator_username: 'sillybeans99896',
+          meters: [
+            {
+              id: 'arousal',
+              type: 'bar',
+              label: 'Arousal',
+              icon: 'flame',
+              min: 0,
+              max: 100,
+              tells_users: { raises: ['Flirting'], lowers: ['Low trust'] },
+            },
+            { id: 'orgasms', type: 'number', label: 'Orgasms', icon: 'star', display: 'number' },
+            { id: 'mind', type: 'bar', label: 'Composure', icon: 'shield', min: 0, max: 100 },
+            { id: 'position', type: 'select', label: 'Penis', icon: 'map' },
+          ],
+        },
+        initial_state: {
+          meters: {
+            arousal: { value: 20 },
+            orgasms: { value: 0 },
+            mind: { value: 75 },
+            position: { value: 1, selected: 'none' },
+          },
+        },
+      },
+    },
+    '0d2515a0-edd4-49a3-98b3-e3fa64a84e2f'
+  );
+
+  assert.equal(imported.character.tagline, 'Martial arts grandmaster~');
+  assert.equal(imported.character.description, '');
+  assert.deepEqual(imported.character.alternateGreetings, [
+    '*She stretches beside the campfire.* Care to spar?',
+  ]);
+
+  const pack = parseMeterPack(imported.character.meters);
+  assert.ok(pack);
+  assert.equal(pack.title, 'Copy of Anatomy of Desire: Female Body (18+)');
+  assert.equal(pack.creator, 'sillybeans99896');
+  assert.equal(pack.meters.length, 4);
+  assert.equal(pack.meters[0].icon, '🔥');
+  assert.equal(pack.meters[0].value, 20);
+  assert.ok(pack.meters[0].description?.includes('Flirting'));
+  assert.equal(pack.meters[1].kind, 'state');
+  assert.equal(pack.meters[1].stateText, '0');
+  assert.equal(pack.meters[2].value, 75);
+  assert.equal(pack.meters[2].icon, '🛡️');
+  assert.equal(pack.meters[3].kind, 'state');
+  assert.equal(pack.meters[3].stateText, 'none');
+  assert.equal(pack.meters[3].icon, '🗺️');
+});
+
+test('parseSpicyChatMarkdownFallback returns null on SpicyChat 404 / Page Not Found pages', () => {
+  const notFoundMd = `Title: Page Not Found - SpicyChat
+
+Markdown Content:
+## 404
+This page is gone or does not exist.`;
+  assert.equal(
+    parseSpicyChatMarkdownFallback(notFoundMd, '0d25f5a0-edd4-49a3-98b3-e3fa64a84e2f'),
+    null
+  );
+});
+
+

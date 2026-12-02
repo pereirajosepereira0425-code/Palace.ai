@@ -871,8 +871,8 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !tagline.trim() || !greeting.trim()) {
-      setErrorMsg('Name, Tagline, and First Greeting message are required!');
+    if (!name.trim() || !greeting.trim()) {
+      setErrorMsg('Character Name and First Message / Greeting are required!');
       return;
     }
 
@@ -917,10 +917,10 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
           greeting: greeting.trim(),
           alternateGreetings: alternateGreetings.filter((g) => g.trim().length > 0),
           personality: personality.trim(),
-          description: (description.trim() || tagline.trim()) + attachmentMarkup,
+          description: description.trim() + attachmentMarkup,
           systemPrompt:
             systemPrompt.trim() ||
-            `You are ${name}. Maintain character immersion at all times.`,
+            `You are ${name.trim()}. Maintain character immersion at all times.`,
           postHistoryInstructions: postHistoryInstructions.trim(),
           creatorNotes: creatorNotes.trim(),
           characterVersion: characterVersion.trim() || '1.0',
@@ -1004,7 +1004,7 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
             </span>
           </h1>
           <p className="text-xs sm:text-sm text-zinc-400 mt-1">
-            Every fill-in field from Chub.ai: Alternate greetings, Post-history instructions, NSFL ratings, and full lorebooks.
+            Only <strong className="text-purple-300">Character Name</strong> and <strong className="text-purple-300">First Message</strong> are required — Tagline, Description, Meters, Lorebooks, and all other fields are optional.
           </p>
         </div>
 
@@ -1137,7 +1137,7 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setImportUrl('https://spicychat.ai/chatbot/0d25f5a0-edd4-49a3-98b3-e3fa64a84e2f')}
+            onClick={() => setImportUrl('https://spicychat.ai/chatbot/0d2515a0-edd4-49a3-98b3-e3fa64a84e2f')}
             className="rounded-lg bg-zinc-900 px-2 py-1 hover:bg-zinc-800 text-sky-300 transition-colors border border-sky-900/40"
           >
             🥊 SpicyChat: Martial Artist (Meters)
@@ -1387,7 +1387,7 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
             {/* Content Rating Selector: SFW / NSFW / NSFL / NSFW + NSFL */}
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-purple-400 mb-1">
-                Content Rating *
+                Content Rating (Optional — defaults to SFW)
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
@@ -1483,14 +1483,13 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-purple-400 mb-1">
-                Short Tagline / Hook * (Appears on card)
+                Short Tagline / Hook (Optional — appears on card)
               </label>
               <input
                 type="text"
-                required
                 value={tagline}
                 onChange={(e) => setTagline(e.target.value)}
-                placeholder="A one-sentence hook summarizing their identity and intrigue..."
+                placeholder="Optional one-sentence hook summarizing their identity..."
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
               />
             </div>
@@ -2188,6 +2187,13 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
             </div>
           )}
         </div>
+
+        {errorMsg && (
+          <div className="rounded-2xl border border-rose-500/40 bg-rose-950/30 p-4 text-xs font-semibold text-rose-300 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
         {/* Submit Actions */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4">

@@ -231,8 +231,10 @@ apiRouter.get('/characters/:uuid', optionalAuth, async (req: AuthRequest, res) =
 apiRouter.post('/characters', optionalAuth, async (req: AuthRequest, res) => {
   try {
     const body = req.body;
-    if (!body.name || !body.tagline || !body.greeting) {
-      return res.status(400).json({ error: 'Name, tagline, and greeting are required' });
+    const trimmedName = typeof body.name === 'string' ? body.name.trim() : '';
+    const trimmedGreeting = typeof body.greeting === 'string' ? body.greeting.trim() : '';
+    if (!trimmedName || !trimmedGreeting) {
+      return res.status(400).json({ error: 'Name and first message (greeting) are required' });
     }
 
     const uuid = 'char_' + Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
@@ -242,17 +244,19 @@ apiRouter.post('/characters', optionalAuth, async (req: AuthRequest, res) => {
 
     const newChar = await createCharacter({
       uuid,
-      name: body.name,
-      tagline: body.tagline,
+      name: trimmedName,
+      tagline: typeof body.tagline === 'string' ? body.tagline.trim() : '',
       avatar: body.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80',
       backgroundImage: body.backgroundImage || '',
-      description: body.description || body.tagline,
+      description: typeof body.description === 'string' ? body.description : '',
       personality: body.personality || '',
-      greeting: body.greeting,
+      greeting: trimmedGreeting,
       alternateGreetings: typeof body.alternateGreetings === 'string'
         ? body.alternateGreetings
         : JSON.stringify(body.alternateGreetings || []),
-      systemPrompt: body.systemPrompt || `You are ${body.name}. Stay in character.`,
+      systemPrompt:
+        (typeof body.systemPrompt === 'string' && body.systemPrompt.trim()) ||
+        `You are ${trimmedName}. Stay in character.`,
       postHistoryInstructions: body.postHistoryInstructions || '',
       creatorNotes: body.creatorNotes || '',
       characterVersion: body.characterVersion || '1.0',
@@ -304,8 +308,10 @@ apiRouter.post('/characters', optionalAuth, async (req: AuthRequest, res) => {
 apiRouter.put('/characters/:uuid', optionalAuth, async (req: AuthRequest, res) => {
   try {
     const body = req.body;
-    if (!body.name || !body.tagline || !body.greeting) {
-      return res.status(400).json({ error: 'Name, tagline, and greeting are required' });
+    const trimmedName = typeof body.name === 'string' ? body.name.trim() : '';
+    const trimmedGreeting = typeof body.greeting === 'string' ? body.greeting.trim() : '';
+    if (!trimmedName || !trimmedGreeting) {
+      return res.status(400).json({ error: 'Name and first message (greeting) are required' });
     }
 
     const validRating = ['SFW', 'NSFW', 'NSFL', 'NSFW + NSFL'].includes(body.rating)
@@ -318,13 +324,13 @@ apiRouter.put('/characters/:uuid', optionalAuth, async (req: AuthRequest, res) =
     };
 
     const result = await updateCharacter(req.params.uuid, requester, {
-      name: body.name,
-      tagline: body.tagline,
+      name: trimmedName,
+      tagline: typeof body.tagline === 'string' ? body.tagline.trim() : '',
       avatar: body.avatar,
       backgroundImage: body.backgroundImage,
-      description: body.description,
+      description: typeof body.description === 'string' ? body.description : '',
       personality: body.personality,
-      greeting: body.greeting,
+      greeting: trimmedGreeting,
       alternateGreetings:
         body.alternateGreetings !== undefined
           ? typeof body.alternateGreetings === 'string'
