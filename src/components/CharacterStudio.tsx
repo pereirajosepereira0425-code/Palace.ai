@@ -43,6 +43,7 @@ import { ThreeAvatarViewer } from './ThreeAvatarViewer.tsx';
 import { TagInput } from './TagInput.tsx';
 import { ViewportSlot } from './ViewportSlot.tsx';
 import { CustomVoiceStudioModal } from './CustomVoiceStudioModal.tsx';
+import { MetersEditor } from './MetersEditor.tsx';
 import { mergeCharacterLoreEntries, parseLorebookEntries } from '../utils/communityUtils.ts';
 import { playTTSResponseData, stopActiveTTSPlayback } from '../utils/ttsPlayer.ts';
 import type { AiMakerDraft } from '../utils/aiMakerUtils.ts';
@@ -131,6 +132,7 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
   const [model3dUrl, setModel3dUrl] = useState('');
   const [model3dPose, setModel3dPose] = useState('neutral');
   const [loreEntries, setLoreEntries] = useState<Array<{ key: string; content: string }>>([]);
+  const [metersJson, setMetersJson] = useState<string>('');
   const [attachedLoreNames, setAttachedLoreNames] = useState<string[]>([]);
   const [showLorePicker, setShowLorePicker] = useState<boolean>(true);
   const [lorePickerTab, setLorePickerTab] = useState<'community' | 'saved'>('community');
@@ -210,6 +212,7 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
     setModel3dUrl(sourceChar.model3dUrl || '');
     setModel3dPose(sourceChar.model3dPose || 'neutral');
     setLoreEntries(mergeCharacterLoreEntries([], sourceChar.lorebook).entries);
+    setMetersJson(sourceChar.meters || '');
     setAttachedLoreNames([]);
     setConfirmingDelete(false);
     setSuccessMsg(
@@ -422,6 +425,7 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
         }
       }
       setLoreEntries(imported.lorebook || []);
+      setMetersJson(imported.meters || '');
 
       setSuccessMsg(
         warning
@@ -501,6 +505,7 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
             setRating(pngCard.rating);
             setVoiceName(pngCard.voiceName || 'Puck');
             setLoreEntries(pngCard.lorebook || []);
+            setMetersJson(pngCard.meters || '');
             setSuccessMsg(`Extracted Chub V2 PNG Card "${pngCard.name}"!`);
           } else {
             if (dataUrl) setAvatar(dataUrl);
@@ -561,6 +566,7 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
           setRating(normalized.rating);
           setVoiceName(normalized.voiceName || 'Puck');
           setLoreEntries(normalized.lorebook || []);
+          setMetersJson(normalized.meters || '');
 
           setSuccessMsg(`Imported Tavern Card "${normalized.name}" successfully!`);
           setTimeout(() => setSuccessMsg(''), 4000);
@@ -849,6 +855,7 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
       rating,
       voiceName,
       lorebook: loreEntries,
+      meters: metersJson || null,
     });
 
     const blob = new Blob([JSON.stringify(tavernData, null, 2)], {
@@ -930,6 +937,7 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
           model3dUrl: model3dUrl || null,
           model3dPose,
           lorebook: loreEntries.filter((l) => l.key.trim() && l.content.trim()),
+          meters: metersJson || null,
         }),
       });
 
@@ -1126,6 +1134,13 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
             className="rounded-lg bg-zinc-900 px-2 py-1 hover:bg-zinc-800 text-amber-300 transition-colors border border-zinc-800"
           >
             🌶️ SpicyChat: Velvet
+          </button>
+          <button
+            type="button"
+            onClick={() => setImportUrl('https://spicychat.ai/chatbot/0d25f5a0-edd4-49a3-98b3-e3fa64a84e2f')}
+            className="rounded-lg bg-zinc-900 px-2 py-1 hover:bg-zinc-800 text-sky-300 transition-colors border border-sky-900/40"
+          >
+            🥊 SpicyChat: Martial Artist (Meters)
           </button>
         </div>
 
@@ -1819,6 +1834,14 @@ export const CharacterStudio: React.FC<CharacterStudioProps> = ({
             className="w-full rounded-2xl border border-zinc-800 bg-zinc-950 p-3.5 text-xs text-zinc-100 placeholder-zinc-600 focus:border-purple-500 focus:outline-none"
           />
         </div>
+
+        {/* Optional SpicyChat-style Dynamic Story Meters */}
+        <MetersEditor
+          value={metersJson}
+          onChange={setMetersJson}
+          contextLabel="character"
+          defaultCreator={profile?.username || profile?.displayName || ''}
+        />
 
         {/* Chub Dynamic Free-Form Tag Database Selector */}
         <TagInput

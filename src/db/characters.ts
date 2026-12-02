@@ -30,6 +30,7 @@ export interface CharacterInsert {
   thinkingDefault?: boolean;
   searchDefault?: boolean;
   lorebook?: string;
+  meters?: string | null;
   gender?: string;
   pronouns?: string;
   model3dUrl?: string;
@@ -137,6 +138,7 @@ export async function createCharacter(data: CharacterInsert) {
       thinkingDefault: data.thinkingDefault ?? false,
       searchDefault: data.searchDefault ?? false,
       lorebook: data.lorebook || '[]',
+      meters: data.meters || null,
       gender: data.gender || 'Unknown',
       pronouns: data.pronouns || 'They/Them',
       model3dUrl: data.model3dUrl || null,
@@ -184,6 +186,7 @@ export async function updateCharacter(
     if (data.thinkingDefault !== undefined) updatePayload.thinkingDefault = data.thinkingDefault;
     if (data.searchDefault !== undefined) updatePayload.searchDefault = data.searchDefault;
     if (data.lorebook !== undefined) updatePayload.lorebook = data.lorebook;
+    if (data.meters !== undefined) updatePayload.meters = data.meters;
     if (data.gender !== undefined) updatePayload.gender = data.gender;
     if (data.pronouns !== undefined) updatePayload.pronouns = data.pronouns;
     if (data.model3dUrl !== undefined) updatePayload.model3dUrl = data.model3dUrl;

@@ -74,6 +74,7 @@ export async function createSharedPersona(data: {
   exampleDialogues?: string;
   creatorNotes?: string;
   lorebook?: Array<{ key: string; content: string }>;
+  meters?: string | null;
   model3dUrl?: string;
   model3dPose?: string;
   isPublic?: boolean;
@@ -102,6 +103,7 @@ export async function createSharedPersona(data: {
       exampleDialogues: data.exampleDialogues || '',
       creatorNotes: data.creatorNotes || '',
       lorebook: typeof data.lorebook === 'string' ? data.lorebook : JSON.stringify(data.lorebook || []),
+      meters: data.meters === undefined ? null : typeof data.meters === 'string' ? data.meters : JSON.stringify(data.meters),
       model3dUrl: data.model3dUrl || null,
       model3dPose: data.model3dPose || 'neutral',
       isPublic: data.isPublic ?? false,
@@ -135,6 +137,7 @@ export async function updateSharedPersona(
     exampleDialogues: string;
     creatorNotes: string;
     lorebook: Array<{ key: string; content: string }>;
+    meters: string | null;
     model3dUrl: string;
     model3dPose: string;
     isPublic: boolean;
@@ -172,6 +175,14 @@ export async function updateSharedPersona(
     if (data.lorebook !== undefined) {
       updatePayload.lorebook =
         typeof data.lorebook === 'string' ? data.lorebook : JSON.stringify(data.lorebook);
+    }
+    if (data.meters !== undefined) {
+      updatePayload.meters =
+        data.meters === null
+          ? null
+          : typeof data.meters === 'string'
+          ? data.meters
+          : JSON.stringify(data.meters);
     }
     if (data.model3dUrl !== undefined) updatePayload.model3dUrl = data.model3dUrl;
     if (data.model3dPose !== undefined) updatePayload.model3dPose = data.model3dPose;

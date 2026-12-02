@@ -5,6 +5,7 @@ import {
   normalizeModelsUrl,
 } from './promptBudget.ts';
 import { generateFreePalaceApiKey, isPalaceFreeApiKey } from './settingsSync.ts';
+import { buildMetersSystemInstruction, type MeterItem } from './meterUtils.ts';
 
 export interface ApiConnectionTestResult {
   ok: boolean;
@@ -1070,6 +1071,8 @@ export async function tryBrowserExternalCompletion(params: {
   apiKey?: string;
   model?: string;
   chatSettings?: Record<string, any>;
+  activeMeters?: MeterItem[];
+  personaName?: string | null;
 }): Promise<{ ok: true; reply: string; modelUsed: string } | { ok: false; error: ApiConnectionTestResult }> {
   const providerMeta = CHUB_API_PROVIDERS.find((p) => p.id === params.apiProvider);
   const isLocal = isLocalProviderOrUrl(params.apiProvider, params.apiUrl);
@@ -1131,6 +1134,14 @@ export async function tryBrowserExternalCompletion(params: {
   if (budgeted.exampleDialogues) systemParts.push(`Example Dialogues:\n${budgeted.exampleDialogues}`);
   if (budgeted.postHistoryInstructions) systemParts.push(`Post-History:\n${budgeted.postHistoryInstructions}`);
   if (cs.promptNote) systemParts.push(`Author Note: ${cs.promptNote}`);
+  if (Array.isArray(params.activeMeters) && params.activeMeters.length > 0) {
+    const metersBlock = buildMetersSystemInstruction(
+      params.activeMeters,
+      params.character.name,
+      params.personaName || undefined
+    );
+    if (metersBlock) systemParts.push(metersBlock);
+  }
 
   const messagesPayload: Array<{ role: string; content: string }> = [
     { role: 'system', content: systemParts.join('\n\n') },

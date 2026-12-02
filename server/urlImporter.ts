@@ -6,6 +6,11 @@ import {
   parseTavernCard,
   type NormalizedCharacter,
 } from '../src/utils/characterUtils.ts';
+import {
+  createMetersFromNames,
+  parseMeterPack,
+  serializeMeterPack,
+} from '../src/utils/meterUtils.ts';
 
 export interface UrlImportOptions {
   authToken?: string;
@@ -512,7 +517,33 @@ async function buildJanitorResultFromApiJson(
   };
 }
 
-function buildSpicyChatResultFromJson(
+function extractSpicyChatMeters(bot: any): string | null {
+  if (!bot || typeof bot !== 'object') return null;
+
+  const candidate =
+    bot.meter_pack ||
+    bot.meterPack ||
+    (Array.isArray(bot.meters) ? { title: bot.meter_pack_title || 'Story Meters', meters: bot.meters } : bot.meters) ||
+    bot.trackers ||
+    bot.status_bars ||
+    bot.attributes;
+
+  const pack = parseMeterPack(candidate);
+  if (pack && pack.meters.length > 0) {
+    return serializeMeterPack(pack) || null;
+  }
+
+  if (Array.isArray(bot.meter_packs) && bot.meter_packs.length > 0) {
+    const firstPack = parseMeterPack(bot.meter_packs[0]);
+    if (firstPack && firstPack.meters.length > 0) {
+      return serializeMeterPack(firstPack) || null;
+    }
+  }
+
+  return null;
+}
+
+export function buildSpicyChatResultFromJson(
   bot: any,
   charId: string
 ): UrlImportResult {
@@ -525,7 +556,7 @@ function buildSpicyChatResultFromJson(
 
   const tags: string[] = Array.isArray(bot.tags)
     ? bot.tags
-        .map((t: any) => (typeof t === 'string' ? t.trim() : String(t?.name || '').trim()))
+        .map((t: any) => (typeof t === 'string' ? t.trim() : String(t?.name || t?.label || '').trim()))
         .filter(Boolean)
     : [];
 
@@ -567,6 +598,7 @@ function buildSpicyChatResultFromJson(
   const scenario = String(bot.scenario || '').trim();
   const exampleDialogues = String(bot.dialogue || bot.example_dialogs || bot.mes_example || '').trim();
   const hiddenDefinition = bot.definition_visible === false && !personaText && !scenario;
+  const serializedMeters = extractSpicyChatMeters(bot);
 
   const systemParts = [
     String(bot.system_prompt || '').trim() || `You are ${charName}. Stay deeply in character.`,
@@ -589,14 +621,95 @@ function buildSpicyChatResultFromJson(
       exampleDialogues,
       tags: tags.length > 0 ? tags : ['SpicyChat Import'],
       rating: bot.is_nsfw === false ? 'SFW' : 'NSFW',
-      creatorName: String(bot.creator_username || bot.creator || 'SpicyChatCreator').trim(),
+      creatorName: String(bot.creator_username || bot.creator || 'SpicyChatCreator').replace(/^@+/, '').trim(),
       voiceName: 'Charon',
       lorebook: loreEntries,
+      meters: serializedMeters,
     },
     source: 'spicychat',
     warning: hiddenDefinition
       ? `Imported public profile & greeting for "${charName}", but the creator set SpicyChat's Persona definition to private.`
       : undefined,
+  };
+}
+
+export function parseSpicyChatMarkdownFallback(md: string, charId: string): UrlImportResult | null {
+  if (!md) return null;
+  const titleMatch = md.match(/^Title:\s*(.+)$/m);
+  const mdIdx = md.indexOf('Markdown Content:');
+  const body = mdIdx !== -1 ? md.slice(mdIdx + 'Markdown Content:'.length).trim() : md;
+  const resolvedName = (titleMatch?.[1] || '')
+    .replace(/\s*[-|]\s*Explore this AI Chatbot on Spicychat.*$/i, '')
+    .replace(/\s*[-|]\s*SpicyChat.*$/i, '')
+    .trim();
+
+  if (!resolvedName || /just a moment|access denied|attention required/i.test(resolvedName)) {
+    return null;
+  }
+
+  const creatorMatch = body.match(/@([A-Za-z0-9_.-]{2,40})/);
+  const imgMatch = body.match(/!\[[^\]]*\]\((https:\/\/[^)\s]+(?:nd-api|spicychat)[^)\s]*)\)/i) ||
+    body.match(/!\[[^\]]*\]\((https:\/\/[^)\s]+)\)/i);
+  const greetingMatch = body.match(/(?:^|\n)#{0,3}\s*Greeting\s*\n+([\s\S]+?)(?:\nSHOW LESS|\nShow more|\n#{1,3}\s|$)/i);
+  const metersLineMatch = body.match(
+    /([^\n]+?)\s+by\s+@([A-Za-z0-9_.-]+)(?:[^\n]{0,40})\n+([\s\S]{1,800}?)\n+Meters show at the top of the chat/i
+  );
+
+  let parsedMeters: string | null = null;
+  if (metersLineMatch && metersLineMatch[1] && metersLineMatch[3]) {
+    const packTitle = metersLineMatch[1]
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/^[^A-Za-z0-9]+/, '')
+      .trim() || 'SpicyChat Meters';
+    const packAuthor = metersLineMatch[2]?.trim();
+    const cleanedChipsRaw = metersLineMatch[3]
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, ', $1, ')
+      .replace(/\s{2,}|\t/g, ', ')
+      .replace(/[^\w\s,/-]+/g, ', ');
+    const chipNames = cleanedChipsRaw
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 2 && s.length <= 32 && !/^view$/i.test(s));
+    const meterItems = createMetersFromNames(chipNames.join(', '));
+    if (meterItems.length > 0) {
+      parsedMeters = serializeMeterPack({
+        title: packTitle,
+        creator: packAuthor,
+        enabled: true,
+        meters: meterItems,
+      });
+    }
+  }
+
+  const greeting = greetingMatch?.[1]?.trim() || '';
+  const cleanBody = body
+    .replace(/\[Get Premium\][\s\S]*?(?=\n\n)/i, '')
+    .trim();
+
+  return {
+    character: {
+      name: resolvedName,
+      tagline: `Imported from SpicyChat.ai`,
+      avatar: imgMatch?.[1] || '',
+      description: cleanBody,
+      personality: '',
+      greeting,
+      alternateGreetings: [],
+      systemPrompt: `You are ${resolvedName}.\n\n${cleanBody.slice(0, 1800)}`,
+      creatorNotes: `Imported from https://spicychat.ai/chatbot/${charId}`,
+      scenario: '',
+      exampleDialogues: '',
+      tags: ['SpicyChat Import'],
+      rating: 'NSFW',
+      creatorName: creatorMatch?.[1] || 'SpicyChatCreator',
+      voiceName: 'Charon',
+      lorebook: [],
+      meters: parsedMeters,
+    },
+    source: 'spicychat',
+    warning: greeting
+      ? 'Imported public profile, greeting, and metadata from SpicyChat web mirror.'
+      : 'Imported public profile from SpicyChat web mirror (greeting/persona API was restricted).',
   };
 }
 
@@ -989,6 +1102,7 @@ export async function importCharacterFromUrl(
 
     // 1. Primary path: Official SpicyChat v2/v1 endpoints with guest session headers
     const spicyApiEndpoints = [
+      `https://prod.nd-api.com/v2/characters/${charId}?include=rulebook,meters`,
       `https://prod.nd-api.com/v2/characters/${charId}?include=rulebook`,
       `https://prod.nd-api.com/v2/characters/${charId}`,
       `https://prod.nd-api.com/characters/${charId}`,
@@ -1006,6 +1120,31 @@ export async function importCharacterFromUrl(
           const payload: any = await resp.json();
           const bot = payload?.character || payload?.data || payload;
           if (bot && (bot.name || bot.greeting || bot.title || bot.persona)) {
+            // Optional secondary lookup for external meter pack ID if not bundled inline
+            const packId = bot.meter_pack_id || bot.meterPackId;
+            if (packId && !bot.meters && !bot.meter_pack && !bot.meterPack) {
+              for (const packUrl of [
+                `https://prod.nd-api.com/v2/meter-packs/${packId}`,
+                `https://prod.nd-api.com/v2/meters/${packId}`,
+              ]) {
+                try {
+                  const pResp = await fetchImpl(packUrl, {
+                    headers: spicyHeaders,
+                    signal: AbortSignal.timeout(3500),
+                  });
+                  if (pResp.ok) {
+                    const pJson: any = await pResp.json();
+                    const pObj = pJson?.meter_pack || pJson?.data || pJson;
+                    if (pObj && (Array.isArray(pObj.meters) || Array.isArray(pObj.items))) {
+                      bot.meter_pack = pObj;
+                      break;
+                    }
+                  }
+                } catch {
+                  // non-fatal
+                }
+              }
+            }
             return buildSpicyChatResultFromJson(bot, charId);
           }
         }
@@ -1022,37 +1161,9 @@ export async function importCharacterFromUrl(
       });
       if (jinaSpicyResp.ok) {
         const md = await jinaSpicyResp.text();
-        const titleMatch = md.match(/^Title:\s*(.+)$/m);
-        const mdIdx = md.indexOf('Markdown Content:');
-        const body = mdIdx !== -1 ? md.slice(mdIdx + 'Markdown Content:'.length).trim() : md;
-        const resolvedName = (titleMatch?.[1] || '')
-          .replace(/\s*[-|]\s*Explore this AI Chatbot on Spicychat.*$/i, '')
-          .replace(/\s*[-|]\s*SpicyChat.*$/i, '')
-          .trim();
-        if (resolvedName && body && !/just a moment|access denied/i.test(resolvedName)) {
-          return {
-            character: {
-              name: resolvedName,
-              tagline: `Imported from SpicyChat.ai`,
-              avatar: '',
-              description: body,
-              personality: '',
-              greeting: '',
-              alternateGreetings: [],
-              systemPrompt: `You are ${resolvedName}.\n\n${body}`,
-              creatorNotes: `Imported from https://spicychat.ai/chatbot/${charId}`,
-              scenario: '',
-              exampleDialogues: '',
-              tags: ['SpicyChat Import'],
-              rating: 'NSFW',
-              creatorName: 'SpicyChatCreator',
-              voiceName: 'Charon',
-              lorebook: [],
-            },
-            source: 'spicychat',
-            warning:
-              'Imported real character description from SpicyChat web mirror (avatar/greeting API was unavailable).',
-          };
+        const fallbackResult = parseSpicyChatMarkdownFallback(md, charId);
+        if (fallbackResult) {
+          return fallbackResult;
         }
       }
     } catch {

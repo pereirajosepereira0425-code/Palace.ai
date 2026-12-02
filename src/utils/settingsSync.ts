@@ -132,9 +132,10 @@ export function hydrateChatSettingsOnSessionLoad(params: {
     parsedSession = params.sessionChatSettings;
   }
 
+  const { meterState: _ignoreLocalMeterState, ...safeLocalSettings } = params.localSettings || {};
   const withLocal: ChubChatSettings = {
     ...params.defaults,
-    ...(params.localSettings || {}),
+    ...safeLocalSettings,
   };
 
   const withPresets = params.localPresets

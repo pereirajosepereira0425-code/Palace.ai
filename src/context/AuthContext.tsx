@@ -52,6 +52,7 @@ export interface ActivePersonaState {
   uuid?: string;
   avatar?: string;
   lorebook?: string | null;
+  meters?: string | null;
 }
 
 interface AuthContextType {
@@ -67,7 +68,7 @@ interface AuthContextType {
   savePersonaToCloud: (
     name: string,
     bio: string,
-    extra?: { uuid?: string; avatar?: string; lorebook?: string | null }
+    extra?: { uuid?: string; avatar?: string; lorebook?: string | null; meters?: string | null }
   ) => Promise<void>;
   updateProfile: (data: Partial<UserProfile>) => Promise<UserProfile>;
   refreshProfile: () => Promise<void>;
@@ -184,7 +185,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const savePersonaToCloud = async (
     name: string,
     bio: string,
-    extra?: { uuid?: string; avatar?: string; lorebook?: string | null }
+    extra?: { uuid?: string; avatar?: string; lorebook?: string | null; meters?: string | null }
   ) => {
     const nextPersona: ActivePersonaState = {
       name,
@@ -192,6 +193,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...(extra?.uuid !== undefined ? { uuid: extra.uuid } : {}),
       ...(extra?.avatar !== undefined ? { avatar: extra.avatar } : {}),
       ...(extra?.lorebook !== undefined ? { lorebook: extra.lorebook } : {}),
+      ...(extra?.meters !== undefined ? { meters: extra.meters } : {}),
     };
     setPersona(nextPersona);
     localStorage.setItem('palace_persona', JSON.stringify(nextPersona));

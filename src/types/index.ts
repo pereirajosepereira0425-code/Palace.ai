@@ -29,6 +29,7 @@ export interface Character {
   thinkingDefault: boolean;
   searchDefault: boolean;
   lorebook?: string | null;
+  meters?: string | null;
   gender?: string | null;
   pronouns?: string | null;
   model3dUrl?: string | null;
@@ -58,6 +59,7 @@ export interface SharedPersona {
   exampleDialogues?: string | null;
   creatorNotes?: string | null;
   lorebook?: string | null;
+  meters?: string | null;
   model3dUrl?: string | null;
   model3dPose?: string | null;
   isPublic: boolean;
@@ -236,6 +238,7 @@ export interface ChubChatSettings {
   selectedResponderUuid?: string | null;
   ensembleConfig?: ModelEnsembleConfig;
   brawlState?: BrawlCombatState;
+  meterState?: Record<string, { value: number; stateText?: string }>;
   updatedAt?: number;
 }
 

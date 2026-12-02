@@ -1,4 +1,5 @@
 import type { ContentRating } from '../types/index.ts';
+import { parseMeterPack, serializeMeterPack } from './meterUtils.ts';
 
 export interface TavernCardV2 {
   spec: 'chara_card_v2';
@@ -54,6 +55,7 @@ export interface NormalizedCharacter {
   gender?: string;
   pronouns?: string;
   lorebook: Array<{ key: string; content: string }>;
+  meters?: string | null;
 }
 
 // Complete tag taxonomy from Chub.ai (https://chub.ai/create_character)
@@ -214,6 +216,7 @@ export function parseTavernCard(
       gender: d.extensions?.gender || undefined,
       pronouns: d.extensions?.pronouns || undefined,
       lorebook: lorebookEntries,
+      meters: serializeMeterPack(parseMeterPack(d.extensions?.meters || d.meters || parsed.meters)) || null,
     };
   }
 
@@ -271,6 +274,7 @@ export function parseTavernCard(
     creatorName: parsed.creator || parsed.fullPath?.split('/')?.[0] || 'Community',
     voiceName: parsed.voiceName || 'Puck',
     lorebook: Array.isArray(parsed.lorebook) ? parsed.lorebook : [],
+    meters: serializeMeterPack(parseMeterPack(parsed.meters || parsed.meter_pack || parsed.meterPack)) || null,
   };
 }
 
@@ -297,6 +301,7 @@ export function exportTavernCard(char: {
   creatorName?: string | null;
   voiceName?: string | null;
   lorebook?: string | Array<{ key: string; content: string }> | null;
+  meters?: string | null;
 }): TavernCardV2 {
   let parsedTags: string[] = [];
   if (Array.isArray(char.tags)) {
@@ -353,6 +358,7 @@ export function exportTavernCard(char: {
         background_image: char.backgroundImage || '',
         rating: char.rating || 'SFW',
         voiceName: char.voiceName || 'Puck',
+        ...(parseMeterPack(char.meters) ? { meters: parseMeterPack(char.meters) } : {}),
       },
       character_book: {
         name: `${char.name} World Lore`,
@@ -1081,9 +1087,9 @@ export function parseCharacterUrl(url: string): {
     return { source: 'janitor', idOrPath: janitorMatch[1] };
   }
 
-  // SpicyChat: https://spicychat.ai/chatbot/uuid, /chat/bot-id, /characters/bot-id, /bot/bot-id
+  // SpicyChat: https://spicychat.ai/chatbot/uuid, m.spicychat.ai/en/chatbot/uuid, /chat/bot-id, /characters/bot-id
   const spicyMatch = clean.match(
-    /(?:www\.|beta\.)?spicychat\.ai\/(?:chatbot|chat|characters?|bot|story)\/([^\s/?#]+)/i
+    /(?:www\.|beta\.|m\.)?spicychat\.ai\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:chatbot|chat|characters?|bot|story)\/([^\s/?#]+)/i
   );
   if (spicyMatch) {
     return { source: 'spicychat', idOrPath: spicyMatch[1] };

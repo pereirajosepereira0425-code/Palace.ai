@@ -40,12 +40,14 @@ import {
 import { Character, ChatSession, CustomVoiceRecord, SharedLorebookRecord } from '../types/index.ts';
 import { ThreeAvatarViewer } from './ThreeAvatarViewer.tsx';
 import { RichMessageContent } from './RichMessageContent.tsx';
+import { MetersDisplayBar } from './MetersDisplayBar.tsx';
 import {
   renderWikiMarkup,
   calculateTokenBreakdown,
   exportTavernCard,
 } from '../utils/characterUtils.ts';
 import { mergeCharacterLoreEntries, parseLorebookEntries } from '../utils/communityUtils.ts';
+import { parseMeterPack } from '../utils/meterUtils.ts';
 import { isOwnedByRequester } from '../utils/ownership.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 
@@ -430,6 +432,12 @@ export const CharacterDetailView: React.FC<CharacterDetailViewProps> = ({
     [character.lorebook]
   );
 
+  // Parse SpicyChat / Story Meters pack
+  const parsedMeterPack = useMemo(
+    () => parseMeterPack(character.meters),
+    [character.meters]
+  );
+
   // Token breakdown
   const tokens = useMemo(() => calculateTokenBreakdown(character), [character]);
 
@@ -499,6 +507,7 @@ export const CharacterDetailView: React.FC<CharacterDetailViewProps> = ({
       creatorName: character.creatorName,
       voiceName: character.voiceName,
       lorebook: loreEntries,
+      meters: character.meters || null,
     });
 
     const blob = new Blob([JSON.stringify(cardData, null, 2)], { type: 'application/json' });
@@ -533,6 +542,7 @@ export const CharacterDetailView: React.FC<CharacterDetailViewProps> = ({
       creatorName: character.creatorName,
       voiceName: character.voiceName,
       lorebook: loreEntries,
+      meters: character.meters || null,
     });
     await downloadChubPngCard(character, JSON.stringify(cardData));
   };
@@ -959,6 +969,17 @@ export const CharacterDetailView: React.FC<CharacterDetailViewProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* SpicyChat-style Dynamic Story Meters Card */}
+              {parsedMeterPack && parsedMeterPack.meters.length > 0 && (
+                <MetersDisplayBar
+                  variant="detail"
+                  packTitle={parsedMeterPack.title || 'Story Meters'}
+                  packCreator={parsedMeterPack.creator || character.creatorName}
+                  packDescription={parsedMeterPack.description}
+                  meters={parsedMeterPack.meters}
+                />
+              )}
 
               {/* Chub.ai Navigation Tabs */}
               <div className="rounded-3xl border border-zinc-800/90 bg-zinc-900/50 p-5 sm:p-6 backdrop-blur-md">
@@ -1699,6 +1720,17 @@ export const CharacterDetailView: React.FC<CharacterDetailViewProps> = ({
           {/* Janitor.ai Two-Column Body: Bio/Definition/Chats on Left, Reviews & Quick Info on Right */}
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
             <div className="space-y-5">
+              {/* SpicyChat-style Dynamic Story Meters Card */}
+              {parsedMeterPack && parsedMeterPack.meters.length > 0 && (
+                <MetersDisplayBar
+                  variant="detail"
+                  packTitle={parsedMeterPack.title || 'Story Meters'}
+                  packCreator={parsedMeterPack.creator || character.creatorName}
+                  packDescription={parsedMeterPack.description}
+                  meters={parsedMeterPack.meters}
+                />
+              )}
+
               {/* Character Bio & Creator's Note */}
               <div className="rounded-3xl border border-pink-900/30 bg-[#141021] p-6 space-y-4">
                 <h2 className="text-sm font-black uppercase tracking-wider text-pink-400">

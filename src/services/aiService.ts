@@ -46,6 +46,10 @@ import {
   type ParagraphCountsConfig,
   type WebResearchDossier,
 } from '../utils/aiMakerUtils.ts';
+import {
+  buildMetersSystemInstruction,
+  type MeterItem,
+} from '../utils/meterUtils.ts';
 import type { ContentRating, CustomVoiceRecord, ModelEnsembleConfig } from '../types/index.ts';
 
 // Lazy server-side GoogleGenAI client initialization so booting without GEMINI_API_KEY
@@ -97,6 +101,8 @@ export interface GenerateReplyOptions {
   chatSummary?: string | null;
   groupSceneCharacters?: string[];
   brawlContextPrompt?: string | null;
+  activeMeters?: MeterItem[];
+  personaName?: string | null;
   ensembleConfig?: ModelEnsembleConfig | null;
   fallbackToBuiltInFree?: boolean;
   chatSettings?: {
@@ -403,6 +409,17 @@ export async function generateCharacterReply(options: GenerateReplyOptions): Pro
 
   if (options.brawlContextPrompt && options.brawlContextPrompt.trim()) {
     systemInstructionParts.push(options.brawlContextPrompt.trim());
+  }
+
+  if (Array.isArray(options.activeMeters) && options.activeMeters.length > 0) {
+    const metersInstruction = buildMetersSystemInstruction(
+      options.activeMeters,
+      character.name,
+      options.personaName || undefined
+    );
+    if (metersInstruction) {
+      systemInstructionParts.push(metersInstruction);
+    }
   }
 
   const requestedModelId = (chatSettings.model || modelPreference || 'gemini-3.8-flash').trim();

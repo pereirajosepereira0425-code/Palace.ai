@@ -55,6 +55,7 @@ export const characters = pgTable('characters', {
   thinkingDefault: boolean('thinking_default').notNull().default(false),
   searchDefault: boolean('search_default').notNull().default(false),
   lorebook: text('lorebook').default('[]'), // JSON array of lorebook entries: { key: string, content: string }[]
+  meters: text('meters'), // Optional SpicyChat-style dynamic story meters pack JSON
   gender: text('gender').default('Unknown'),
   pronouns: text('pronouns').default('They/Them'),
   model3dUrl: text('model_3d_url'),
@@ -85,6 +86,7 @@ export const personas = pgTable('personas', {
   exampleDialogues: text('example_dialogues'),
   creatorNotes: text('creator_notes'),
   lorebook: text('lorebook').default('[]'),
+  meters: text('meters'), // Optional dynamic story meters pack JSON
   model3dUrl: text('model_3d_url'),
   model3dPose: text('model_3d_pose').default('neutral'),
   isPublic: boolean('is_public').notNull().default(false),

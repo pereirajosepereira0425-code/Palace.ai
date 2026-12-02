@@ -15,10 +15,12 @@ import {
   Edit3,
   Trash2,
   BookOpen,
+  Activity,
 } from 'lucide-react';
 import { SharedPersona } from '../types/index.ts';
 import { isOwnedByRequester } from '../utils/ownership.ts';
 import { mergeCharacterLoreEntries } from '../utils/communityUtils.ts';
+import { parseMeterPack } from '../utils/meterUtils.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { ViewportSlot } from './ViewportSlot.tsx';
 
@@ -29,6 +31,7 @@ interface PersonaGalleryProps {
     uuid?: string;
     avatar?: string;
     lorebook?: string | null;
+    meters?: string | null;
   }) => void;
   onOpenCreateModal: () => void;
   onEditPersona?: (persona: SharedPersona) => void;
@@ -173,7 +176,12 @@ export const PersonaGallery: React.FC<PersonaGalleryProps> = ({
 
   const handleUsePersona = async (p: SharedPersona) => {
     const normalizedLore = JSON.stringify(mergeCharacterLoreEntries([], p.lorebook).entries);
-    const extra = { uuid: p.uuid, avatar: p.avatar, lorebook: normalizedLore };
+    const extra = {
+      uuid: p.uuid,
+      avatar: p.avatar,
+      lorebook: normalizedLore,
+      meters: p.meters || null,
+    };
     savePersonaToCloud(p.name, p.bio, extra);
     setAppliedId(p.id);
     setTimeout(() => setAppliedId(null), 2000);
@@ -313,6 +321,7 @@ export const PersonaGallery: React.FC<PersonaGalleryProps> = ({
 
               const isCurrent = activePersona.name === p.name;
               const personaLoreCount = mergeCharacterLoreEntries([], p.lorebook).entries.length;
+              const personaMetersCount = parseMeterPack(p.meters)?.meters.length || 0;
 
               return (
                 <ViewportSlot
@@ -343,6 +352,12 @@ export const PersonaGallery: React.FC<PersonaGalleryProps> = ({
                       <div className="flex items-center justify-between gap-1">
                         <h3 className="font-bold text-sm text-zinc-100 truncate">{p.name}</h3>
                         <div className="flex items-center gap-1 shrink-0">
+                          {personaMetersCount > 0 && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-sky-500/20 border border-sky-400/30 px-1.5 py-0.5 text-[9px] font-bold text-sky-200">
+                              <Activity className="h-2.5 w-2.5" />
+                              {personaMetersCount}
+                            </span>
+                          )}
                           {personaLoreCount > 0 && (
                             <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 border border-amber-400/30 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
                               <BookOpen className="h-2.5 w-2.5" />

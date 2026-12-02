@@ -66,7 +66,9 @@ import { isBuiltInFreeProvider } from '../utils/chubOptions.ts';
 import { ThreeAvatarViewer } from './ThreeAvatarViewer.tsx';
 import { ViewportSlot } from './ViewportSlot.tsx';
 import { RichMessageContent } from './RichMessageContent.tsx';
+import { MetersDisplayBar } from './MetersDisplayBar.tsx';
 import { mergeGlobalActiveLorebook } from '../utils/communityUtils.ts';
+import { mergeCharacterAndPersonaMeters } from '../utils/meterUtils.ts';
 import {
   BrawlArenaHud,
   GroupRosterModal,
@@ -176,6 +178,18 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
   // BrawlChat.ai Text-Fighting Arena State
   const [brawlState, setBrawlState] = useState<BrawlCombatState>(() =>
     createInitialBrawlState(persona.name, character.name, 'auto', null)
+  );
+
+  // SpicyChat Dynamic Story Meters State (Character + Active Persona combined)
+  const [recentMeterChanges, setRecentMeterChanges] = useState<string[]>([]);
+  const activeMetersPack = useMemo(
+    () =>
+      mergeCharacterAndPersonaMeters(
+        character.meters,
+        persona.meters,
+        chubSettings.meterState || null
+      ),
+    [character.meters, persona.meters, chubSettings.meterState]
   );
 
   const getEffectiveApiPayload = () => {
@@ -706,6 +720,7 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
     selectedResponderUuid?: string | null;
     ensembleConfig?: ModelEnsembleConfig;
     brawlState?: BrawlCombatState;
+    meterState?: Record<string, { value: number; stateText?: string }> | null;
   }) => {
     const base = overrides.baseSettings ?? chubSettings;
     const nextSettings: ChubChatSettings = {
@@ -720,6 +735,10 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
             : selectedResponderUuid,
       ensembleConfig: overrides.ensembleConfig ?? base.ensembleConfig ?? ensembleConfig,
       brawlState: overrides.brawlState ?? base.brawlState ?? brawlState,
+      meterState:
+        overrides.meterState !== undefined
+          ? overrides.meterState || undefined
+          : base.meterState,
     };
     setChubSettings(nextSettings);
     try {
@@ -732,6 +751,54 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
         body: JSON.stringify({ chatSettings: nextSettings }),
       }).catch(console.error);
     }
+  };
+
+  const applyReturnedMeterState = (
+    nextState?: Record<string, { value: number; stateText?: string }> | null,
+    changedIds?: string[]
+  ) => {
+    if (!nextState) return;
+    setChubSettings((prev) => {
+      const updated = { ...prev, meterState: nextState };
+      try {
+        localStorage.setItem(CHUB_SETTINGS_STORAGE_KEY, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    if (Array.isArray(changedIds) && changedIds.length > 0) {
+      setRecentMeterChanges(changedIds);
+      setTimeout(() => setRecentMeterChanges([]), 4500);
+    }
+  };
+
+  const handleUpdateMeterValue = (
+    meterId: string,
+    patch: { value?: number; stateText?: string }
+  ) => {
+    const target = activeMetersPack.meters.find((m) => m.id === meterId);
+    if (!target) return;
+    const currentState = chubSettings.meterState || {};
+    const prevEntry = currentState[meterId] || {
+      value: target.value,
+      ...(target.stateText !== undefined ? { stateText: target.stateText } : {}),
+    };
+    const nextState = {
+      ...currentState,
+      [meterId]: {
+        value: patch.value !== undefined ? patch.value : prevEntry.value,
+        ...(patch.stateText !== undefined
+          ? { stateText: patch.stateText }
+          : prevEntry.stateText !== undefined
+            ? { stateText: prevEntry.stateText }
+            : {}),
+      },
+    };
+    persistSessionCollaboration({ meterState: nextState });
+  };
+
+  const handleResetMeters = () => {
+    setRecentMeterChanges([]);
+    persistSessionCollaboration({ meterState: null });
   };
 
   const handleAddGroupParticipant = (charToAdd: Character) => {
@@ -969,6 +1036,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
           apiKey: chubApiKey,
           model: effectiveSettings.model,
           chatSettings: effectiveSettings,
+          activeMeters: activeMetersPack.meters,
+          personaName: persona.name,
         });
 
         if (directRes.ok) {
@@ -1025,6 +1094,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
           ensembleConfig,
           brawlState: nextBrawlState,
           fallbackToBuiltInFree,
+          personaMeters: persona.meters || null,
+          personaName: persona.name,
         }),
       });
 
@@ -1059,6 +1130,10 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
         ];
       });
       setUnsavedCount((prev) => prev + (data.userMessage ? 1 : 0) + newReplies.length);
+
+      if (data.meterState) {
+        applyReturnedMeterState(data.meterState, data.meterChangedIds);
+      }
 
       if (nextBrawlState !== brawlState) {
         persistSessionCollaboration({ brawlState: nextBrawlState });
@@ -1172,6 +1247,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
               apiKey: chubApiKey,
               model: mergedSettings.model,
               chatSettings: mergedSettings,
+              activeMeters: activeMetersPack.meters,
+              personaName: persona.name,
             });
             if (directRes.ok) {
               preGeneratedReply = directRes.reply;
@@ -1201,6 +1278,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
               personaLorebook: personaLoreRaw,
               preGeneratedReply,
               fallbackToBuiltInFree,
+              personaMeters: persona.meters || null,
+              personaName: persona.name,
             }),
           });
           const parsedSwipe = await safeParseJsonResponse(res);
@@ -1208,6 +1287,9 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
             setMessages((prev) =>
               prev.map((m) => (m.id === messageId ? parsedSwipe.data.message : m))
             );
+            if (parsedSwipe.data.meterState) {
+              applyReturnedMeterState(parsedSwipe.data.meterState, parsedSwipe.data.meterChangedIds);
+            }
           }
         } catch (err) {
           console.error('Failed to generate alternate swipe:', err);
@@ -1334,6 +1416,8 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
         };
         setEditingMessageId(null);
         setMessages([greetingMsg]);
+        setRecentMeterChanges([]);
+        persistSessionCollaboration({ meterState: null });
       }
     } catch (err) {
       console.error('Failed to reset chat:', err);
@@ -1883,6 +1967,22 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
           </div>
         )}
       </div>
+
+      {/* Live SpicyChat Story Meters Bar (Top of Chat) */}
+      {activeMetersPack.meters.length > 0 && (
+        <div className="relative z-10">
+          <MetersDisplayBar
+            variant="chat"
+            packTitle={activeMetersPack.packTitle}
+            packCreator={activeMetersPack.packCreator}
+            packDescription={activeMetersPack.packDescription}
+            meters={activeMetersPack.meters}
+            changedIds={recentMeterChanges}
+            onUpdateMeterValue={handleUpdateMeterValue}
+            onResetMeters={handleResetMeters}
+          />
+        </div>
+      )}
 
       {/* BrawlChat.ai Text Fighting Arena HUD (Auto on fight or Manual) */}
       <BrawlArenaHud

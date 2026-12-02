@@ -39,6 +39,11 @@ import {
 } from '../src/db/voices.ts';
 import { validateCustomVoiceInput } from '../src/utils/customVoiceUtils.ts';
 import {
+  computeFallbackMeterUpdates,
+  mergeCharacterAndPersonaMeters,
+  parseAndStripMeterUpdates,
+} from '../src/utils/meterUtils.ts';
+import {
   getOrCreateUser,
   getUserProfile,
   updateUserPersona,
@@ -263,6 +268,12 @@ apiRouter.post('/characters', optionalAuth, async (req: AuthRequest, res) => {
       thinkingDefault: Boolean(body.thinkingDefault),
       searchDefault: Boolean(body.searchDefault),
       lorebook: typeof body.lorebook === 'string' ? body.lorebook : JSON.stringify(body.lorebook || []),
+      meters:
+        body.meters === undefined || body.meters === null || body.meters === ''
+          ? null
+          : typeof body.meters === 'string'
+          ? body.meters
+          : JSON.stringify(body.meters),
       gender: body.gender || 'Unknown',
       pronouns: body.pronouns || 'They/Them',
       model3dUrl: body.model3dUrl || null,
@@ -343,6 +354,14 @@ apiRouter.put('/characters/:uuid', optionalAuth, async (req: AuthRequest, res) =
           ? typeof body.lorebook === 'string'
             ? body.lorebook
             : JSON.stringify(body.lorebook || [])
+          : undefined,
+      meters:
+        body.meters !== undefined
+          ? body.meters === null || body.meters === ''
+            ? null
+            : typeof body.meters === 'string'
+            ? body.meters
+            : JSON.stringify(body.meters)
           : undefined,
       gender: body.gender,
       pronouns: body.pronouns,
@@ -564,6 +583,12 @@ apiRouter.post('/personas', optionalAuth, async (req: AuthRequest, res) => {
       exampleDialogues,
       creatorNotes,
       lorebook: Array.isArray(lorebook) ? lorebook : [],
+      meters:
+        req.body.meters === undefined || req.body.meters === null || req.body.meters === ''
+          ? null
+          : typeof req.body.meters === 'string'
+          ? req.body.meters
+          : JSON.stringify(req.body.meters),
       model3dUrl,
       model3dPose,
       isPublic: Boolean(isPublic),
@@ -1266,6 +1291,8 @@ apiRouter.post('/chat/message', optionalAuth, async (req: AuthRequest, res) => {
       showAiImages: reqShowImages,
       extraLorebook,
       personaLorebook,
+      personaMeters,
+      personaName,
       preGeneratedReply,
       preGeneratedModelUsed,
       respondingCharacterUuids,
@@ -1418,6 +1445,15 @@ apiRouter.post('/chat/message', optionalAuth, async (req: AuthRequest, res) => {
     const generatedMessages: any[] = [];
     let lastModelUsed = '';
 
+    const initialMergedMeters = mergeCharacterAndPersonaMeters(
+      character.meters,
+      personaMeters,
+      parsedSettings.meterState || null
+    );
+    let currentMeters = initialMergedMeters.meters;
+    let latestMeterState = parsedSettings.meterState || undefined;
+    const allChangedMeterIds = new Set<string>();
+
     for (let sIdx = 0; sIdx < hydratedSpeakers.length; sIdx++) {
       const speaker = hydratedSpeakers[sIdx];
       const effectiveLorebook = mergeGlobalActiveLorebook(
@@ -1457,6 +1493,8 @@ apiRouter.post('/chat/message', optionalAuth, async (req: AuthRequest, res) => {
         chatSummary: session.summary,
         groupSceneCharacters: otherSceneNames,
         brawlContextPrompt,
+        activeMeters: currentMeters,
+        personaName: personaName || (req.user ? req.user.name : undefined),
         ensembleConfig: activeEnsemble,
         fallbackToBuiltInFree: Boolean(fallbackToBuiltInFree),
         chatSettings: parsedSettings,
@@ -1476,9 +1514,25 @@ apiRouter.post('/chat/message', optionalAuth, async (req: AuthRequest, res) => {
           ? await generateMultiModelCharacterReply(replyOptions)
           : await generateCharacterReply(replyOptions);
 
+      let finalReplyText = rawAiResult.reply;
+      if (currentMeters.length > 0) {
+        const meterParsed = parseAndStripMeterUpdates(finalReplyText, currentMeters);
+        finalReplyText = meterParsed.cleanReply;
+        if (meterParsed.hadExplicitTag && meterParsed.changedIds.length > 0) {
+          currentMeters = meterParsed.updatedMeters;
+          latestMeterState = meterParsed.stateMap;
+          meterParsed.changedIds.forEach((id) => allChangedMeterIds.add(id));
+        } else {
+          const fallbackUpdated = computeFallbackMeterUpdates(trimmedContent, finalReplyText, currentMeters);
+          currentMeters = fallbackUpdated.updatedMeters;
+          latestMeterState = fallbackUpdated.stateMap;
+          fallbackUpdated.changedIds.forEach((id) => allChangedMeterIds.add(id));
+        }
+      }
+
       const aiResult = {
         ...rawAiResult,
-        reply: ensureNonEmptyRoleplayReply(rawAiResult.reply, speaker.name, trimmedContent),
+        reply: ensureNonEmptyRoleplayReply(finalReplyText, speaker.name, trimmedContent),
       };
 
       let sceneImageUrl: string | null = null;
@@ -1555,11 +1609,24 @@ apiRouter.post('/chat/message', optionalAuth, async (req: AuthRequest, res) => {
       });
     }
 
+    if (latestMeterState && currentMeters.length > 0) {
+      const updatedChatSettings = {
+        ...parsedSettings,
+        meterState: latestMeterState,
+        updatedAt: Date.now(),
+      };
+      await updateSessionSettings(session.uuid, {
+        chatSettings: JSON.stringify(updatedChatSettings),
+      }).catch((err) => console.warn('Failed to persist meterState:', err));
+    }
+
     res.json({
       userMessage: userMsg,
       characterMessage: generatedMessages[0],
       generatedMessages,
       modelUsed: lastModelUsed,
+      meterState: latestMeterState,
+      meterChangedIds: Array.from(allChangedMeterIds),
       unsavedMessageCount: (session.unsavedMessageCount || 0) + (userMsg ? 1 : 0) + generatedMessages.length,
     });
   } catch (error: any) {
@@ -1612,9 +1679,20 @@ apiRouter.post('/chat/swipe', optionalAuth, async (req: AuthRequest, res) => {
     let swipes = [...targetMsg.swipes];
     let newIndex = targetMsg.activeSwipeIndex;
 
+    let updatedMeterState: Record<string, { value: number; stateText?: string }> | undefined;
+
     if (generateNew) {
       if (typeof preGeneratedReply === 'string' && preGeneratedReply.trim()) {
-        swipes.push(preGeneratedReply.trim());
+        const merged = mergeCharacterAndPersonaMeters(
+          sessionDetails.character.meters,
+          req.body?.personaMeters,
+          (reqChatSettings?.meterState || null)
+        );
+        const parsedMeter = parseAndStripMeterUpdates(preGeneratedReply.trim(), merged.meters);
+        if (merged.meters.length > 0 && parsedMeter.changedIds.length > 0) {
+          updatedMeterState = parsedMeter.stateMap;
+        }
+        swipes.push(ensureNonEmptyRoleplayReply(parsedMeter.cleanReply, sessionDetails.character.name));
         newIndex = swipes.length - 1;
       } else {
         let parsedSettings: any = {};
@@ -1646,6 +1724,11 @@ apiRouter.post('/chat/swipe', optionalAuth, async (req: AuthRequest, res) => {
         const activeBrawl = reqChatSettings?.brawlState || parsedSettings.brawlState || null;
         const brawlContextPrompt =
           activeBrawl && activeBrawl.active ? buildBrawlSystemPrompt(activeBrawl) : '';
+        const merged = mergeCharacterAndPersonaMeters(
+          targetChar.meters,
+          req.body?.personaMeters,
+          parsedSettings.meterState || null
+        );
 
         const swipeOpts = {
           character: {
@@ -1668,6 +1751,8 @@ apiRouter.post('/chat/swipe', optionalAuth, async (req: AuthRequest, res) => {
           chubApiUrl,
           chatSummary: sessionDetails.session.summary,
           brawlContextPrompt,
+          activeMeters: merged.meters,
+          personaName: req.body?.personaName || undefined,
           ensembleConfig: activeEnsemble,
           fallbackToBuiltInFree: Boolean(fallbackToBuiltInFree),
           chatSettings: { ...parsedSettings, variationSalt: swipes.length },
@@ -1677,7 +1762,19 @@ apiRouter.post('/chat/swipe', optionalAuth, async (req: AuthRequest, res) => {
           ? await generateMultiModelCharacterReply(swipeOpts)
           : await generateCharacterReply(swipeOpts);
 
-        swipes.push(ensureNonEmptyRoleplayReply(aiResult.reply, targetChar.name));
+        let cleanSwipe = aiResult.reply;
+        if (merged.meters.length > 0) {
+          const meterParsed = parseAndStripMeterUpdates(aiResult.reply, merged.meters);
+          cleanSwipe = meterParsed.cleanReply;
+          if (meterParsed.hadExplicitTag && meterParsed.changedIds.length > 0) {
+            updatedMeterState = meterParsed.stateMap;
+            await updateSessionSettings(sessionDetails.session.uuid, {
+              chatSettings: JSON.stringify({ ...parsedSettings, meterState: updatedMeterState, updatedAt: Date.now() }),
+            }).catch(() => {});
+          }
+        }
+
+        swipes.push(ensureNonEmptyRoleplayReply(cleanSwipe, targetChar.name));
         newIndex = swipes.length - 1;
       }
     } else if (typeof targetIndex === 'number' && targetIndex >= 0 && targetIndex < swipes.length) {
@@ -1697,6 +1794,7 @@ apiRouter.post('/chat/swipe', optionalAuth, async (req: AuthRequest, res) => {
         speakerAvatar: targetMsg.speakerAvatar,
         modelUsed: targetMsg.modelUsed,
       },
+      ...(updatedMeterState ? { meterState: updatedMeterState } : {}),
     });
   } catch (error: any) {
     console.error('Failed to swipe message:', error);

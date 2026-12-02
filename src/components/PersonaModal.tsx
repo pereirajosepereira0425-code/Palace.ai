@@ -28,8 +28,10 @@ import { WikiEditor } from './WikiEditor.tsx';
 import { ThreeAvatarViewer } from './ThreeAvatarViewer.tsx';
 import { TagInput } from './TagInput.tsx';
 import { ViewportSlot } from './ViewportSlot.tsx';
+import { MetersEditor } from './MetersEditor.tsx';
 import { readImageFileAsDataUrl } from '../utils/imageUpload.ts';
 import { mergeCharacterLoreEntries, parseLorebookEntries } from '../utils/communityUtils.ts';
+import { parseMeterPack } from '../utils/meterUtils.ts';
 
 interface PersonaModalProps {
   isOpen: boolean;
@@ -85,6 +87,7 @@ export const PersonaModal: React.FC<PersonaModalProps> = ({
   const [exampleDialogues, setExampleDialogues] = useState('');
   const [creatorNotes, setCreatorNotes] = useState('');
   const [loreEntries, setLoreEntries] = useState<Array<{ key: string; content: string }>>([]);
+  const [metersJson, setMetersJson] = useState<string>('');
   const [model3dUrl, setModel3dUrl] = useState('');
   const [model3dPose, setModel3dPose] = useState('neutral');
   const [isPublic, setIsPublic] = useState(false);
@@ -289,6 +292,7 @@ export const PersonaModal: React.FC<PersonaModalProps> = ({
     setExampleDialogues('');
     setCreatorNotes('');
     setLoreEntries([]);
+    setMetersJson('');
     setModel3dUrl('');
     setModel3dPose('neutral');
     setIsPublic(false);
@@ -326,6 +330,7 @@ export const PersonaModal: React.FC<PersonaModalProps> = ({
     setCreatorNotes(p.creatorNotes || '');
 
     setLoreEntries(mergeCharacterLoreEntries([], p.lorebook).entries);
+    setMetersJson(p.meters || '');
     setAttachedLoreNames([]);
     setLoreAttachNotice('');
 
@@ -427,7 +432,12 @@ export const PersonaModal: React.FC<PersonaModalProps> = ({
 
   const handleSelectActivePersona = (p: SharedPersona) => {
     const normalizedLore = JSON.stringify(mergeCharacterLoreEntries([], p.lorebook).entries);
-    const extra = { uuid: p.uuid, avatar: p.avatar, lorebook: normalizedLore };
+    const extra = {
+      uuid: p.uuid,
+      avatar: p.avatar,
+      lorebook: normalizedLore,
+      meters: p.meters || null,
+    };
     setPersona({ name: p.name, bio: p.bio, ...extra });
     savePersonaToCloud(p.name, p.bio, extra);
     setSuccessMsg(`Switched active persona to "${p.name}"!`);
@@ -493,6 +503,7 @@ export const PersonaModal: React.FC<PersonaModalProps> = ({
         exampleDialogues: exampleDialogues.trim(),
         creatorNotes: creatorNotes.trim(),
         lorebook: loreEntries,
+        meters: metersJson || null,
         model3dUrl,
         model3dPose,
         isPublic,
@@ -529,11 +540,12 @@ export const PersonaModal: React.FC<PersonaModalProps> = ({
         loreEntries.filter((entry) => entry.key.trim() || entry.content.trim())
       );
 
-      // Automatically set as active persona (including uuid, avatar, and attached lorebook)
+      // Automatically set as active persona (including uuid, avatar, lorebook, and meters)
       const activeExtra = {
         uuid: savedPersona?.uuid || editingUuid || undefined,
         avatar,
         lorebook: savedPersona?.lorebook || cleanLoreJson,
+        meters: savedPersona?.meters ?? (metersJson || null),
       };
       setPersona({ name: name.trim(), bio: payload.bio, ...activeExtra });
       savePersonaToCloud(name.trim(), payload.bio, activeExtra);
@@ -670,6 +682,7 @@ export const PersonaModal: React.FC<PersonaModalProps> = ({
                   {userPersonas.map((p) => {
                     const isActive = activePersona.name === p.name;
                     const personaLoreCount = mergeCharacterLoreEntries([], p.lorebook).entries.length;
+                    const personaMetersCount = parseMeterPack(p.meters)?.meters.length || 0;
                     return (
                       <div
                         key={p.id}
@@ -690,6 +703,11 @@ export const PersonaModal: React.FC<PersonaModalProps> = ({
                               <div className="flex items-center justify-between gap-1">
                                 <h4 className="text-sm font-bold text-white truncate">{p.name}</h4>
                                 <div className="flex items-center gap-1 shrink-0">
+                                  {personaMetersCount > 0 && (
+                                    <span className="rounded bg-sky-500/20 border border-sky-400/30 px-1.5 py-0.5 text-[9px] font-bold text-sky-200">
+                                      📊 {personaMetersCount} Meters
+                                    </span>
+                                  )}
                                   {personaLoreCount > 0 && (
                                     <span className="rounded bg-amber-500/20 border border-amber-400/30 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
                                       📚 {personaLoreCount} Lore
@@ -1457,6 +1475,14 @@ export const PersonaModal: React.FC<PersonaModalProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Optional SpicyChat-style Dynamic Story Meters */}
+            <MetersEditor
+              value={metersJson}
+              onChange={setMetersJson}
+              contextLabel="persona"
+              defaultCreator={profile?.username || profile?.displayName || ''}
+            />
 
             {/* Chub Dynamic Free-Form Tags for Persona */}
             <TagInput
